@@ -1,0 +1,217 @@
+﻿<!DOCTYPE html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+
+		<script src="https://unpkg.com/blockly@9.3.3/blockly.min.js"></script>
+		<script src="https://unpkg.com/blockly@9.3.3/javascript_compressed.js"></script>
+		<script src="https://unpkg.com/blockly@9.3.3/blocks_compressed.js"></script>
+		<script src="https://unpkg.com/blockly@9.3.3/msg/en.js"></script>
+
+		<style>
+			* { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+			html, body { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; background-color: #f4f6f9; }
+			.app-container { display: flex; flex-direction: column; height: 100vh; }
+			.toolbar { height: 60px; background-color: #ffffff; border-bottom: 2px solid #e2e8f0; display: flex; align-items: center; padding: 0 20px; justify-content: space-between; box-shadow: 0 2px 4px rgba(0,0,0,0.05); z-index: 10; }
+			.brand { font-size: 20px; font-weight: bold; color: #2b6cb0; display: flex; align-items: center; gap: 10px;}
+			.controls { display: flex; gap: 10px; align-items: center; }
+			select, button { padding: 8px 16px; border-radius: 8px; border: 1px solid #cbd5e0; font-size: 14px; font-weight: 600; cursor: pointer; outline: none; transition: all 0.2s ease; }
+			select { background-color: #f8fafc; color: #4a5568; }
+			button.btn-connect { background-color: #edf2f7; color: #4a5568; }
+			button.btn-connect:hover { background-color: #e2e8f0; }
+			button.btn-upload { background-color: #48bb78; color: white; border: none; box-shadow: 0 2px 4px rgba(72,187,120,0.3); }
+			button.btn-upload:hover { background-color: #38a169; transform: translateY(-1px); }
+			.workspace-container { display: flex; flex: 1; height: calc(100vh - 60px); }
+			#blocklyDiv { flex: 7; position: relative; border-right: 2px solid #e2e8f0; }
+			.code-panel { flex: 3; background-color: #1e1e1e; color: #d4d4d4; display: flex; flex-direction: column; }
+			.code-header { background-color: #2d2d2d; padding: 10px 15px; font-size: 12px; font-weight: bold; color: #858585; text-transform: uppercase; letter-spacing: 1px; }
+			#codeArea { flex: 1; padding: 15px; font-family: 'Consolas', 'Courier New', monospace; font-size: 14px; white-space: pre-wrap; overflow-y: auto; background: transparent; border: none; color: #9cdcfe; resize: none; outline: none; }
+		</style>
+	</head>
+	<body>
+		<div class="app-container">
+			<div class="toolbar">
+				<div class="brand">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2b6cb0" stroke-width="2">
+						<path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+					</svg>
+				</div>
+				<div class="controls">
+					<select id="comPortSelect">
+						<option>Searching for devices...</option>
+					</select>
+					<button class="btn-connect" onclick="refreshPorts()">Refresh</button>
+					<button class="btn-upload" onclick="uploadCode()">▶ UPLOAD</button>
+				</div>
+			</div>
+			<div class="workspace-container">
+				<div id="blocklyDiv"></div>
+				<div class="code-panel">
+					<div class="code-header">C++ Source Code (Arduino)</div>
+					<textarea id="codeArea" readonly="">// Drag and drop blocks to generate code...</textarea>
+				</div>
+			</div>
+		</div>
+
+		<script>
+			// ==========================================
+			// CÁC KHỐI PHẦN CỨNG ĐÃ ĐƯỢC TỐI ƯU CẤU TRÚC
+			// ==========================================
+
+			Blockly.Blocks['arduino_digital_write'] = {
+			init: function() {
+			this.appendDummyInput().appendField("set digital pin").appendField(new Blockly.FieldDropdown([["2","2"], ["3","3"], ["4","4"], ["5","5"], ["6","6"], ["7","7"], ["8","8"], ["9","9"], ["10","10"], ["11","11"], ["12","12"], ["13","13"]]), "PIN").appendField("to").appendField(new Blockly.FieldDropdown([["HIGH","HIGH"], ["LOW","LOW"]]), "STATE");
+			this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour("#4C97FF");
+			}
+			};
+			Blockly.JavaScript['arduino_digital_write'] = function(block) {
+			var pin = block.getFieldValue('PIN');
+			// Ghi nhớ cấu hình pinMode vào bộ lọc setups_
+			Blockly.JavaScript.setups_['pin_' + pin] = '  pinMode(' + pin + ', OUTPUT);';
+			return 'digitalWrite(' + pin + ', ' + block.getFieldValue('STATE') + ');\n';
+			};
+
+			Blockly.Blocks['arduino_pwm_write'] = {
+			init: function() {
+			this.appendValueInput("PWM_VAL").setCheck("Number").appendField("set PWM pin").appendField(new Blockly.FieldDropdown([["3","3"], ["5","5"], ["6","6"], ["9","9"], ["10","10"], ["11","11"]]), "PIN").appendField("to");
+			this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour("#4C97FF");
+			}
+			};
+			Blockly.JavaScript['arduino_pwm_write'] = function(block) {
+			var pin = block.getFieldValue('PIN');
+			var val = Blockly.JavaScript.valueToCode(block, 'PWM_VAL', Blockly.JavaScript.ORDER_ATOMIC) || '0';
+			Blockly.JavaScript.setups_['pin_' + pin] = '  pinMode(' + pin + ', OUTPUT);';
+			return 'analogWrite(' + pin + ', ' + val + ');\n';
+			};
+
+			Blockly.Blocks['arduino_analog_read'] = {
+			init: function() {
+			this.appendDummyInput().appendField("read analog pin (A)").appendField(new Blockly.FieldDropdown([["0","A0"], ["1","A1"], ["2","A2"], ["3","A3"], ["4","A4"], ["5","A5"]]), "PIN");
+			this.setOutput(true, "Number"); this.setColour("#4C97FF");
+			}
+			};
+			Blockly.JavaScript['arduino_analog_read'] = function(block) {
+			return ['analogRead(' + block.getFieldValue('PIN') + ')', Blockly.JavaScript.ORDER_ATOMIC];
+			};
+
+			Blockly.Blocks['arduino_serial_print'] = {
+			init: function() {
+			this.appendValueInput("TEXT").appendField("print to Serial");
+			this.appendDummyInput().appendField(new Blockly.FieldDropdown([["with newline","println"], ["without newline","print"]]), "TYPE");
+			this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour("#59C059");
+			}
+			};
+			Blockly.JavaScript['arduino_serial_print'] = function(block) {
+			var text = Blockly.JavaScript.valueToCode(block, 'TEXT', Blockly.JavaScript.ORDER_ATOMIC) || '""';
+			return 'Serial.' + block.getFieldValue('TYPE') + '(' + text + ');\n';
+			};
+
+			Blockly.Blocks['arduino_ultrasonic'] = {
+			init: function() {
+			this.appendDummyInput().appendField("read distance (cm) - Trig:").appendField(new Blockly.FieldNumber(2, 0, 13), "TRIG").appendField("Echo:").appendField(new Blockly.FieldNumber(3, 0, 13), "ECHO");
+			this.setOutput(true, "Number"); this.setColour("#4CBFE6");
+			}
+			};
+			Blockly.JavaScript['arduino_ultrasonic'] = function(block) {
+			var trig = block.getFieldValue('TRIG'); var echo = block.getFieldValue('ECHO');
+			// Cấu hình chân siêu âm 1 lần duy nhất
+			Blockly.JavaScript.setups_['trig_' + trig] = '  pinMode(' + trig + ', OUTPUT);';
+			Blockly.JavaScript.setups_['echo_' + echo] = '  pinMode(' + echo + ', INPUT);';
+
+			var code = `( []() -> float { digitalWrite(${trig}, LOW); delayMicroseconds(2); digitalWrite(${trig}, HIGH); delayMicroseconds(10); digitalWrite(${trig}, LOW); return pulseIn(${echo}, HIGH) / 58.0; }() )`;
+			return [code, Blockly.JavaScript.ORDER_ATOMIC];
+			};
+
+			Blockly.Blocks['arduino_delay'] = {
+			init: function() {
+			this.appendValueInput("DELAY").setCheck("Number").appendField("delay (ms)");
+			this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour("#FFAB19");
+			}
+			};
+			Blockly.JavaScript['arduino_delay'] = function(block) {
+			var delay = Blockly.JavaScript.valueToCode(block, 'DELAY', Blockly.JavaScript.ORDER_ATOMIC) || '1000';
+			return 'delay(' + delay + ');\n';
+			};
+
+			var toolbox = {
+			"kind": "categoryToolbox",
+			"contents": [
+			{ "kind": "category", "name": "Pins", "colour": "#4C97FF", "contents": [
+			{ "kind": "block", "type": "arduino_digital_write" },
+			{ "kind": "block", "type": "arduino_pwm_write", "inputs": { "PWM_VAL": { "shadow": { "type": "math_number", "fields": { "NUM": 255 } } } } },
+			{ "kind": "block", "type": "arduino_analog_read" }
+			]},
+			{ "kind": "category", "name": "Serial", "colour": "#59C059", "contents": [
+			{ "kind": "block", "type": "arduino_serial_print", "inputs": { "TEXT": { "shadow": { "type": "text", "fields": { "TEXT": "hello" } } } } }
+			]},
+			{ "kind": "category", "name": "Text", "colour": "#9966FF", "contents": [
+			{ "kind": "block", "type": "text" },
+			{ "kind": "block", "type": "text_join" },
+			{ "kind": "block", "type": "text_length" }
+			]},
+			{ "kind": "category", "name": "Sensors", "colour": "#4CBFE6", "contents": [
+			{ "kind": "block", "type": "arduino_ultrasonic" }
+			]},
+			{ "kind": "category", "name": "Control", "colour": "#FFAB19", "contents": [
+			{ "kind": "block", "type": "arduino_delay", "inputs": { "DELAY": { "shadow": { "type": "math_number", "fields": { "NUM": 1000 } } } } },
+			{ "kind": "block", "type": "controls_if" },
+			{ "kind": "block", "type": "controls_repeat_ext" },
+			{ "kind": "block", "type": "controls_whileUntil" },
+			{ "kind": "block", "type": "controls_for" }
+			]},
+			{ "kind": "category", "name": "Math", "colour": "#59C059", "contents": [
+			{ "kind": "block", "type": "math_number" },
+			{ "kind": "block", "type": "math_arithmetic" },
+			{ "kind": "block", "type": "logic_compare" },
+			{ "kind": "block", "type": "logic_operation" }
+			]},
+			{ "kind": "category", "name": "Variables", "colour": "#FF8C1A", "custom": "VARIABLE" }
+			]
+			};
+
+			var workspace = Blockly.inject('blocklyDiv', {
+			toolbox: toolbox, trashcan: true,
+			grid: { spacing: 20, length: 3, colour: '#ccc', snap: true },
+			zoom: { controls: true, wheel: true, startScale: 1.0 }
+			});
+
+			// ==========================================
+			// CƠ CHẾ LẮP RÁP CODE THÔNG MINH
+			// ==========================================
+			workspace.addChangeListener(function(event) {
+			try {
+			// 1. Tạo "túi" chứa lệnh setup trống trước mỗi lần biên dịch
+			Blockly.JavaScript.setups_ = {};
+
+			// 2. Dịch code chính (Loop)
+			var rawCode = Blockly.JavaScript.workspaceToCode(workspace);
+			var cleanCode = rawCode.replace(/var /g, 'float ');
+
+			// 3. Gom nhặt các cấu hình trong túi đưa vào Setup
+			var setupCode = "";
+			for (var key in Blockly.JavaScript.setups_) {
+			setupCode += Blockly.JavaScript.setups_[key] + '\n';
+			}
+
+			// 4. Lắp ráp
+			var arduinoCode = `void setup() {\n  Serial.begin(9600);\n${setupCode}}\n\nvoid loop() {\n  ${cleanCode}\n}`;
+			document.getElementById('codeArea').value = arduinoCode;
+			} catch (e) {
+			console.log("Loading blocks...");
+			}
+			});
+
+			function refreshPorts() { if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage("GET_PORTS"); }
+			function updatePortsList(ports) {
+			var select = document.getElementById('comPortSelect'); select.innerHTML = '';
+			if (ports.length === 0) { select.innerHTML = '<option>No device found</option>'; return; }
+			ports.forEach(p => { var opt = document.createElement('option'); opt.value = p; opt.innerHTML = p; select.appendChild(opt); });
+			}
+			function uploadCode() {
+			var port = document.getElementById('comPortSelect').value; var code = document.getElementById('codeArea').value;
+			if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage("UPLOAD:" + port + "|" + code);
+			}
+			window.onload = function() { setTimeout(refreshPorts, 500); };
+		</script>
+	</body>
+</html>
